@@ -1,0 +1,48 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: gpu-classifier
+  labels: {app: gpu-classifier}
+spec:
+  replicas: 1
+  selector:
+    matchLabels: {app: gpu-classifier}
+  template:
+    metadata:
+      labels: {app: gpu-classifier}
+    spec:
+      nodeSelector:
+        nvidia.com/gpu.product: Tesla-T4
+      tolerations:
+        - {key: nvidia.com/gpu, operator: Exists, effect: NoSchedule}
+      containers:
+        - name: server
+          image: registry.example.local/logix/parcel-resnet18:1.0
+          ports:
+            - containerPort: 8080
+          env:
+            - {name: INFER_BATCH, value: "256"}
+          resources:
+            requests: {cpu: "2", memory: 4Gi, nvidia.com/gpu: 1}
+            limits: {cpu: "4", memory: 6Gi, nvidia.com/gpu: 1}
+          startupProbe:
+            httpGet: {path: /healthz/model, port: 8080}
+            periodSeconds: 2
+            failureThreshold: 30
+          readinessProbe:
+            # /healthz/model returns 200 only after weights are loaded and one warm-up batch ran
+            httpGet: {path: /healthz/model, port: 8080}
+            periodSeconds: 5
+            failureThreshold: 2
+          livenessProbe:
+            httpGet: {path: /healthz/live, port: 8080}
+            periodSeconds: 10
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: gpu-classifier-pdb
+spec:
+  minAvailable: 1
+  selector:
+    matchLabels: {app: gpu-classifier}

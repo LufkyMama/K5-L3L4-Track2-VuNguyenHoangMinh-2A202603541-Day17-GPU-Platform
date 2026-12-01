@@ -1,0 +1,19 @@
+# KEDA scales on queue depth, not CPU: the GPU tier is waiting-bound, CPU stays low (Section 2)
+apiVersion: keda.sh/v1alpha1
+kind: ScaledObject
+metadata:
+  name: gpu-classifier-scaler
+spec:
+  scaleTargetRef:
+    name: gpu-classifier
+  minReplicaCount: 1
+  maxReplicaCount: 4
+  pollingInterval: 5
+  cooldownPeriod: 60
+  triggers:
+    - type: redis-streams
+      metadata:
+        address: redis.logix.svc:6379
+        stream: parcel-crops
+        consumerGroup: gpu-classifier
+        pendingEntriesCount: "1500"
